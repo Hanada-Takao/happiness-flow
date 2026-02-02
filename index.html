@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Happiness Flow</title>
+    
+    <!-- PWA Settings -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="https://placehold.co/192x192/203A43/ffffff?text=HF">
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Noto+Sans+JP:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --accent: #ff9a9e;
+            --text: #ffffff;
+            --glass-bg: rgba(15, 23, 42, 0.6);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --glass-highlight: rgba(255, 255, 255, 0.05);
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #0f172a;
+            background-image: 
+                linear-gradient(to bottom, rgba(15, 23, 42, 0.3), rgba(15, 23, 42, 0.8)),
+                url('https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=1920&auto=format&fit=crop');
+            background-size: cover;
+            background-position: center;
+            color: var(--text);
+            height: 100dvh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Void State */
+        body.void-state::after {
+            content: ''; position: absolute; inset: 0;
+            background: #000; opacity: 0; pointer-events: none; z-index: 50;
+            transition: opacity 0.3s ease;
+        }
+        body.void-state.active::after { opacity: 0.95; }
+        
+        .app-container {
+            width: 100%; max-width: 420px; height: 100%;
+            padding: 24px; box-sizing: border-box;
+            display: flex; flex-direction: column; justify-content: space-between;
+            position: relative; z-index: 10;
+        }
+
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: 0.85rem; letter-spacing: 0.05em; opacity: 0.8;
+            margin-top: env(safe-area-inset-top);
+        }
+        .session-time { font-variant-numeric: tabular-nums; font-weight: 500; }
+
+        .visualizer-container {
+            flex: 1; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; position: relative;
+        }
+        
+        .circle-outer {
+            width: 280px; height: 280px; border-radius: 50%;
+            border: 1px solid rgba(255,255,255,0.1);
+            background: radial-gradient(circle, rgba(255,255,255,0.05) 0%, transparent 60%);
+            position: relative;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            backdrop-filter: blur(8px);
+            transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .circle-progress {
+            position: absolute; inset: -2px; border-radius: 50%;
+            border: 2px solid transparent; border-top-color: var(--accent);
+            transition: transform 0.1s linear; will-change: transform;
+            filter: drop-shadow(0 0 8px var(--accent));
+        }
+
+        .pulse-anim { animation: pulse 4s infinite ease-in-out; }
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); border-color: rgba(255,255,255,0.1); }
+            50% { transform: scale(1.03); border-color: var(--accent); box-shadow: 0 0 30px rgba(255,154,158,0.2); }
+        }
+
+        .status-label {
+            font-size: 0.9rem; letter-spacing: 0.2em; text-transform: uppercase;
+            color: var(--accent); margin-bottom: 8px; font-weight: 600;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.5);
+        }
+        .timer-display {
+            font-size: 5.5rem; font-weight: 200; line-height: 1;
+            letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+            text-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        }
+        .message-display {
+            margin-top: 16px; font-size: 0.95rem; font-weight: 300;
+            color: rgba(255,255,255,0.9); text-align: center; line-height: 1.5;
+            min-height: 1.5em; max-width: 80%; font-family: 'Georgia', serif; font-style: italic;
+        }
+
+        .word-display {
+            position: absolute; top: 10%; width: 100%; text-align: center;
+            font-size: 1.2rem; font-weight: 500; text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+            opacity: 0; transform: translateY(-10px); transition: all 0.5s ease;
+            letter-spacing: 0.05em;
+        }
+        .word-display.visible { opacity: 1; transform: translateY(0); }
+
+        .controls-area {
+            display: flex; flex-direction: column; gap: 16px;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        .btn-group {
+            display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;
+            background: var(--glass-bg); padding: 4px; border-radius: 16px;
+            border: 1px solid var(--glass-border);
+        }
+        .toggle-btn {
+            background: transparent; border: none; color: rgba(255,255,255,0.6);
+            padding: 10px 4px; font-size: 0.75rem; border-radius: 12px;
+            cursor: pointer; transition: all 0.3s ease; font-weight: 500;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            line-height: 1.2;
+        }
+        .toggle-btn.active {
+            background: var(--glass-highlight); color: white;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2); font-weight: 600;
+        }
+
+        .action-btn {
+            width: 100%; padding: 18px; font-size: 1rem; font-weight: 600;
+            letter-spacing: 0.05em; border-radius: 20px; border: none;
+            cursor: pointer; transition: transform 0.2s, box-shadow 0.2s;
+            background: white; color: #0f172a;
+        }
+        .action-btn:active { transform: scale(0.98); }
+        
+        .secondary-btn {
+            background: var(--glass-bg); color: white; border: 1px solid var(--glass-border);
+            padding: 12px; border-radius: 16px; font-size: 0.9rem;
+        }
+
+        .switches {
+            display: flex; justify-content: space-between; gap: 10px;
+        }
+        .switch-item {
+            flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
+            background: var(--glass-bg); padding: 12px; border-radius: 16px;
+            border: 1px solid var(--glass-border); font-size: 0.8rem; cursor: pointer;
+        }
+        
+        .toggle-switch {
+            width: 36px; height: 20px; background: rgba(0,0,0,0.3);
+            border-radius: 20px; position: relative; transition: 0.3s;
+        }
+        .toggle-switch::after {
+            content: ''; position: absolute; top: 2px; left: 2px;
+            width: 16px; height: 16px; background: white; border-radius: 50%;
+            transition: 0.3s;
+        }
+        input:checked + .toggle-switch { background: var(--accent); }
+        input:checked + .toggle-switch::after { transform: translateX(16px); }
+
+        .modal {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            z-index: 100; display: none; align-items: center; justify-content: center;
+        }
+        .modal.open { display: flex; animation: fadeIn 0.3s; }
+        .modal-card {
+            background: #1e293b; border: 1px solid rgba(255,255,255,0.1);
+            width: 90%; max-width: 320px; border-radius: 24px; padding: 24px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5); overflow-y: auto; max-height: 80vh;
+        }
+        input[type="text"] {
+            width: 100%; padding: 14px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px; color: white; margin: 16px 0; outline: none;
+        }
+        input[type="range"] { width: 100%; accent-color: var(--accent); }
+        
+        select {
+            width: 100%; padding: 10px; background: rgba(0,0,0,0.2); 
+            border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; color: white;
+            margin-bottom: 15px; outline: none; font-size: 0.9rem;
+        }
+        select option { background: #1e293b; color: white; }
+
+        .vol-slider-group { margin-bottom: 24px; }
+        .vol-label { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 0.9rem; color: #cbd5e1; }
+        
+        .loading-spinner {
+            display: inline-block; width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3);
+            border-top-color: white; border-radius: 50%; animation: spin 1s linear infinite; margin-right: 8px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <header>
+        <span style="font-weight: 600; opacity: 0.7;">HAPPINESS FLOW</span>
+        <span class="session-time" id="session-time">00:00</span>
+    </header>
+
+    <div class="visualizer-container">
+        <div id="random-word" class="word-display">Ready...</div>
+        <div class="circle-outer" id="main-circle">
+            <div class="circle-progress" id="progress-ring"></div>
+            <div class="status-label" id="status-label">READY</div>
+            <div class="timer-display" id="timer-display">0</div>
+        </div>
+        <div class="message-display" id="status-msg">Tap start to begin</div>
+    </div>
+
+    <div class="controls-area">
+        <div class="btn-group">
+            <button class="toggle-btn" onclick="setMode('A')" id="mode-a">4-16-8<br><span style="font-size:0.6rem; opacity:0.7">RELAX</span></button>
+            <button class="toggle-btn active" onclick="setMode('B')" id="mode-b">5.5-5.5<br><span style="font-size:0.6rem; opacity:0.7">BALANCE</span></button>
+            <button class="toggle-btn" onclick="setMode('C')" id="mode-c">2-8-4<br><span style="font-size:0.6rem; opacity:0.7">BEGINNER</span></button>
+        </div>
+
+        <div class="switches">
+            <button class="switch-item" onclick="openVolModal()">
+                <span>🔊 Config</span>
+            </button>
+            <label class="switch-item">
+                <span>Void</span>
+                <input type="checkbox" id="random-toggle" style="display:none" checked>
+                <div class="toggle-switch"></div>
+            </label>
+            <button class="switch-item" onclick="openAiModal()">
+                <span>✨ AI</span>
+            </button>
+        </div>
+
+        <div style="display:flex; gap:10px;">
+            <button class="action-btn" id="start-btn">START SESSION</button>
+            <button class="secondary-btn" id="reset-btn">↺</button>
+        </div>
+    </div>
+</div>
+
+<!-- AI Modal -->
+<div id="ai-modal" class="modal">
+    <div class="modal-card">
+        <h3 style="font-size:1.1rem; font-weight:600; color:var(--accent)">AI Affirmation</h3>
+        <p style="font-size:0.8rem; color:#94a3b8; margin-top:8px;">Enter your current feeling or wish.</p>
+        <input type="text" id="ai-input" placeholder="e.g. Anxiety, Sleep, Confidence...">
+        <div style="display:flex; gap:10px;">
+            <button class="secondary-btn" style="flex:1" onclick="closeModal('ai-modal')">Close</button>
+            <button class="action-btn" style="flex:1; background:var(--accent); color:white; display:flex; justify-content:center; align-items:center;" id="ai-gen-btn">Generate</button>
+        </div>
+    </div>
+</div>
+
+<!-- Volume & Voice Modal -->
+<div id="vol-modal" class="modal">
+    <div class="modal-card">
+        <h3 style="font-size:1.1rem; font-weight:600; margin-bottom:24px;">Config</h3>
+        
+        <!-- Voice Selection -->
+        <div style="margin-bottom:20px;">
+            <div class="vol-label"><span>Speaker Voice (English)</span></div>
+            <select id="voice-select">
+                <option value="">Default</option>
+            </select>
+        </div>
+
+        <div class="vol-slider-group">
+            <div class="vol-label"><span>Voice Vol</span> <span id="vol-voice-val">80%</span></div>
+            <input type="range" id="vol-voice" min="0" max="1" step="0.1" value="0.8">
+        </div>
+
+        <div class="vol-slider-group">
+            <div class="vol-label"><span>Sound Vol</span> <span id="vol-drone-val">50%</span></div>
+            <input type="range" id="vol-drone" min="0" max="1" step="0.1" value="0.5">
+        </div>
+        
+        <div style="margin-bottom:24px; background:rgba(255,255,255,0.05); padding:12px; border-radius:16px;">
+             <div style="font-size:0.8rem; margin-bottom:8px; opacity:0.8;">Sound Type</div>
+             <div class="btn-group" style="background:transparent; border:none; padding:0; display:grid; grid-template-columns:1fr 1fr;">
+                 <button class="toggle-btn" id="tone-sine" onclick="setTone('sine')">Crystal</button>
+                 <button class="toggle-btn active" id="tone-anza" onclick="setTone('anza')">Buzzer</button>
+             </div>
+        </div>
+
+        <button class="action-btn" onclick="closeModal('vol-modal')">Close</button>
+    </div>
+</div>
+
+<script>
+    const apiKey = ""; // API Key
+
+    // English Phrases
+    let phrases = [
+        "I am loved", "I am lucky", "I am happy", "I am grateful", "Thank you", "I forgive",
+        "I am strong", "I am powerful", "I am worthy", "Everything is working out",
+        "I believe in myself", "I am abundant", "Love flows through me", "I am peace"
+    ];
+    
+    // English Messages for phases
+    const engMsgs = {
+        inhale: ["Happiness flows in", "Gather light", "New energy", "Accept joy"],
+        hold:   ["I am calm", "Deep peace", "Stillness", "Inner silence"],
+        exhale: ["Release stress", "Letting go", "All is well", "Sending love"],
+        balanceIn: ["Deep connection", "Inhale peace", "Receiving light"],
+        balanceOut: ["Peaceful balance", "Exhale tension", "Spreading love"]
+    };
+
+    const modes = {
+        A: [{name:"INHALE",type:"inhale",time:4,c:"#ff9a9e"}, {name:"HOLD",type:"hold",time:16,c:"#f6d365"}, {name:"EXHALE",type:"exhale",time:8,c:"#84fab0"}],
+        B: [{name:"INHALE",type:"balanceIn",time:5.5,c:"#ff9a9e"}, {name:"EXHALE",type:"balanceOut",time:5.5,c:"#84fab0"}],
+        C: [{name:"INHALE",type:"inhale",time:2,c:"#ff9a9e"}, {name:"HOLD",type:"hold",time:8,c:"#f6d365"}, {name:"EXHALE",type:"exhale",time:4,c:"#84fab0"}]
+    };
+
+    let state = {
+        mode: 'B', tone: 'anza', isRunning: false, phases: modes.B,
+        idx: 0, time: 0, startTime: 0, volVoice: 0.8, volDrone: 0.5,
+        voidActive: false, selectedVoiceIndex: -1
+    };
+
+    let timers = { main: null, session: null, random: null };
+    let audio = { ctx: null, master: null, droneGain: null, nodes: [] };
+    let voices = [];
+
+    // DOM Refs
+    const el = (id) => document.getElementById(id);
+    const els = {
+        timer: el('timer-display'), label: el('status-label'), msg: el('status-msg'),
+        circle: el('main-circle'), ring: el('progress-ring'), word: el('random-word'),
+        session: el('session-time'), startBtn: el('start-btn'), body: document.body,
+        voiceSelect: el('voice-select')
+    };
+
+    function init() {
+        document.documentElement.style.setProperty('--accent', state.phases[0].c);
+        
+        el('start-btn').addEventListener('click', toggleTimer);
+        el('reset-btn').addEventListener('click', reset);
+        
+        el('vol-voice').addEventListener('input', e => { state.volVoice = parseFloat(e.target.value); el('vol-voice-val').innerText = Math.round(state.volVoice*100)+'%'; });
+        el('vol-drone').addEventListener('input', e => { 
+            state.volDrone = parseFloat(e.target.value); 
+            el('vol-drone-val').innerText = Math.round(state.volDrone*100)+'%';
+            if(audio.droneGain) audio.droneGain.gain.setTargetAtTime(state.volDrone, audio.ctx.currentTime, 0.1);
+        });
+
+        el('random-toggle').addEventListener('change', (e) => {
+            if(state.isRunning) {
+                if(e.target.checked) scheduleRandomVoid();
+                else { clearTimeout(timers.random); resumeSound(); }
+            }
+        });
+
+        // Voice Loading (Filter for English)
+        loadVoices();
+        if (speechSynthesis.onvoiceschanged !== undefined) {
+            speechSynthesis.onvoiceschanged = loadVoices;
+        }
+        
+        els.voiceSelect.addEventListener('change', (e) => {
+            state.selectedVoiceIndex = parseInt(e.target.value);
+            speak("Voice check.", true);
+        });
+
+        el('ai-gen-btn').addEventListener('click', async () => {
+            const mood = el('ai-input').value;
+            if(!mood) return;
+            const btn = el('ai-gen-btn');
+            btn.innerHTML = '<div class="loading-spinner"></div> Generating...'; btn.disabled = true;
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+                // English prompt
+                const prompt = `Create 10 short, powerful English positive affirmations (Kotodama) for feeling '${mood}'. Return ONLY valid JSON format: { "phrases": ["string", "string", ...] }`;
+                
+                const res = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({contents:[{parts:[{text:prompt}]}], generationConfig:{responseMimeType:"application/json"}}) });
+                const data = await res.json();
+                const json = JSON.parse(data.candidates[0].content.parts[0].text);
+                
+                if(json.phrases && json.phrases.length > 0) { 
+                    phrases = json.phrases; 
+                    alert("Affirmations updated ✨"); 
+                    closeModal('ai-modal');
+                    el('ai-input').value = '';
+                }
+            } catch(e) { 
+                alert("Error generating affirmations."); 
+                console.error(e);
+            } finally {
+                btn.innerHTML = 'Generate';
+                btn.disabled = false;
+            }
+        });
+    }
+
+    function loadVoices() {
+        // Filter for English voices this time
+        voices = speechSynthesis.getVoices().filter(v => v.lang.includes('en'));
+        const select = els.voiceSelect;
+        select.innerHTML = '<option value="-1">Default (Auto)</option>';
+        
+        voices.sort((a, b) => {
+            const aScore = (a.name.includes('Google') || a.name.includes('Samantha') || a.name.includes('Siri')) ? 1 : 0;
+            const bScore = (b.name.includes('Google') || b.name.includes('Samantha') || b.name.includes('Siri')) ? 1 : 0;
+            return bScore - aScore;
+        });
+
+        voices.forEach((voice, index) => {
+            const option = document.createElement('option');
+            option.value = index;
+            option.textContent = `${voice.name} (${voice.lang})`;
+            select.appendChild(option);
+        });
+    }
+
+    function toggleTimer() {
+        initAudio();
+        if(state.isRunning) stop(); else start();
+    }
+
+    function start() {
+        state.isRunning = true;
+        state.startTime = Date.now();
+        els.startBtn.innerText = "STOP";
+        els.startBtn.style.background = "#fff"; els.startBtn.style.color = "#0f172a";
+        els.circle.classList.add('pulse-anim');
+        if(state.time <= 0) { state.idx = 0; setupPhase(); }
+        startDrone();
+        if(el('random-toggle').checked) scheduleRandomVoid();
+        
+        let last = Date.now();
+        timers.main = setInterval(() => {
+            const now = Date.now();
+            const dt = (now - last) / 1000;
+            last = now;
+            if(state.time <= 0) nextPhase();
+            state.time -= dt;
+            els.timer.innerText = Math.ceil(state.time);
+            els.ring.style.transform = `rotate(${Date.now() / 10 % 360}deg)`;
+            if(!el('random-toggle').checked) {
+                if(state.mode === 'A' && state.phases[state.idx].name === "HOLD") cutSound(); else resumeSound();
+            }
+        }, 100);
+
+        timers.session = setInterval(() => {
+            const diff = Math.floor((Date.now() - state.startTime) / 1000);
+            const m = String(Math.floor(diff/60)).padStart(2,'0');
+            const s = String(diff%60).padStart(2,'0');
+            els.session.innerText = `${m}:${s}`;
+        }, 1000);
+    }
+
+    function stop() {
+        state.isRunning = false;
+        clearInterval(timers.main); clearInterval(timers.session); clearTimeout(timers.random);
+        els.startBtn.innerText = "RESUME";
+        els.circle.classList.remove('pulse-anim');
+        stopDrone(); resumeSound();
+    }
+
+    function reset() {
+        stop();
+        state.time = 0; state.idx = 0;
+        els.startBtn.innerText = "START SESSION";
+        els.timer.innerText = "0";
+        els.label.innerText = "READY";
+        els.session.innerText = "00:00";
+        els.word.classList.remove('visible');
+        document.documentElement.style.setProperty('--accent', state.phases[0].c);
+    }
+
+    function nextPhase() {
+        state.idx = (state.idx + 1) % state.phases.length;
+        setupPhase();
+    }
+
+    function setupPhase() {
+        const p = state.phases[state.idx];
+        state.time = p.time;
+        els.label.innerText = p.name;
+        document.documentElement.style.setProperty('--accent', p.c);
+        
+        // Use English messages
+        const msgs = engMsgs[p.type];
+        const msg = msgs[Math.floor(Math.random()*msgs.length)];
+        els.msg.innerText = msg;
+        
+        let speakText = "";
+        
+        // Simple English Phase names
+        if(p.name === "INHALE") speakText = "Inhale...";
+        else if(p.name === "HOLD") speakText = "Hold...";
+        else if(p.name === "EXHALE") speakText = "Exhale...";
+
+        if(p.name === "INHALE") {
+            const phrase = phrases[Math.floor(Math.random()*phrases.length)];
+            els.word.innerText = phrase;
+            els.word.classList.add('visible');
+            // Speak phrase after a slight pause or combine
+            speakText += " " + phrase;
+        } else {
+            els.word.classList.remove('visible');
+            speakText += " " + msg;
+        }
+        speak(speakText);
+    }
+
+    function initAudio() {
+        if(audio.ctx) return;
+        audio.ctx = new (window.AudioContext||window.webkitAudioContext)();
+        audio.master = audio.ctx.createGain();
+        audio.droneGain = audio.ctx.createGain();
+        audio.droneGain.connect(audio.master);
+        audio.master.connect(audio.ctx.destination);
+    }
+
+    function startDrone() {
+        stopDrone();
+        audio.droneGain.gain.setValueAtTime(state.volDrone, audio.ctx.currentTime);
+        audio.master.gain.setValueAtTime(1, audio.ctx.currentTime);
+        if(state.tone === 'anza') {
+            createOsc('sawtooth', 140, 0.35); createOsc('sawtooth', 146, 0.35); createOsc('sine', 70, 0.5);
+        } else {
+            [1, 1.5, 2, 2.01].forEach(r => createOsc('sine', 432*r, 0.15));
+        }
+    }
+
+    function createOsc(type, freq, vol) {
+        const osc = audio.ctx.createOscillator();
+        const g = audio.ctx.createGain();
+        
+        // Apply filter to soften buzzer
+        if (type === 'sawtooth' || type === 'square') {
+            const filter = audio.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = 400; // Softer cutoff
+            osc.type = type; osc.frequency.value = freq; g.gain.value = vol;
+            osc.connect(filter); filter.connect(g);
+        } else {
+            osc.type = type;
+            osc.frequency.value = freq; g.gain.value = vol;
+            osc.connect(g);
+        }
+        
+        g.connect(audio.droneGain);
+        osc.start();
+        audio.nodes.push(osc, g);
+    }
+
+    function stopDrone() {
+        audio.nodes.forEach(n => { try{n.stop()}catch(e){}; try{n.disconnect()}catch(e){} });
+        audio.nodes = [];
+    }
+
+    function cutSound() {
+        if(!audio.master) return;
+        audio.master.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.01);
+        els.body.classList.add('void-state'); els.body.classList.add('active');
+    }
+
+    function resumeSound() {
+        if(!audio.master) return;
+        audio.master.gain.setTargetAtTime(1, audio.ctx.currentTime, 0.05);
+        els.body.classList.remove('active');
+        setTimeout(() => els.body.classList.remove('void-state'), 300);
+    }
+
+    function scheduleRandomVoid() {
+        const playTime = Math.random()*20000 + 10000; 
+        const voidTime = Math.random()*3000 + 2000;
+        timers.random = setTimeout(() => {
+            if(!state.isRunning) return;
+            cutSound();
+            timers.random = setTimeout(() => {
+                if(!state.isRunning) return;
+                resumeSound();
+                scheduleRandomVoid();
+            }, voidTime);
+        }, playTime);
+    }
+
+    function speak(txt, force = false) {
+        if (!force && !state.isRunning) return;
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(txt);
+        // Revert to English
+        u.lang = 'en-US'; 
+        u.rate = 0.85; 
+        u.volume = state.volVoice;
+        
+        if (state.selectedVoiceIndex >= 0 && voices[state.selectedVoiceIndex]) {
+            u.voice = voices[state.selectedVoiceIndex];
+        } else if (voices.length > 0) {
+            // Prefer high quality English voices
+            const preferred = voices.find(v => v.name.includes('Google') || v.name.includes('Samantha') || v.name.includes('Siri') || v.name.includes('Premium'));
+            if (preferred) u.voice = preferred;
+        }
+
+        window.speechSynthesis.speak(u);
+    }
+
+    function setMode(m) {
+        state.mode = m; state.phases = modes[m];
+        el('mode-a').classList.toggle('active', m==='A');
+        el('mode-b').classList.toggle('active', m==='B');
+        el('mode-c').classList.toggle('active', m==='C');
+        reset();
+    }
+    function setTone(t) {
+        state.tone = t;
+        el('tone-sine').classList.toggle('active', t==='sine');
+        el('tone-anza').classList.toggle('active', t==='anza');
+        if(state.isRunning) startDrone();
+    }
+    window.openAiModal = () => { el('ai-modal').classList.add('open'); el('ai-input').focus(); };
+    window.openVolModal = () => el('vol-modal').classList.add('open');
+    window.closeModal = (id) => el(id).classList.remove('open');
+
+    init();
+    if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.log);
+</script>
+</body>
+</html>
+
+
